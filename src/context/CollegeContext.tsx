@@ -20,6 +20,8 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -71,14 +73,19 @@ interface DemoCacheState {
   faculty?: FacultyMember[];
   gallery?: GalleryItem[];
   results?: AcademicRecord[];
-  inquiries?: Inquiry[];
 }
 
 function loadDemoCache(): DemoCacheState {
   try {
     const raw = window.localStorage.getItem(DEMO_PREVIEW_CACHE_KEY);
     if (!raw) return {};
-    return JSON.parse(raw) as DemoCacheState;
+    const parsed = JSON.parse(raw) as DemoCacheState & { inquiries?: unknown };
+    // Scrub any legacy inquiry records previously cached in browser localStorage
+    if (Object.prototype.hasOwnProperty.call(parsed, 'inquiries')) {
+      delete parsed.inquiries;
+      window.localStorage.setItem(DEMO_PREVIEW_CACHE_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch {
     return {};
   }
@@ -161,10 +168,16 @@ interface CollegeContextValue {
   upsertResult: (item: Omit<AcademicRecord, 'id'> & { id?: string }) => Promise<void>;
   deleteResult: (id: string) => Promise<void>;
 
-  // Inquiries
+  // Inquiries (always sourced from central Cloud Firestore, never browser localStorage)
+  inquiriesLoading: boolean;
+  inquiriesError: string | null;
+  refreshInquiries: () => Promise<void>;
   submitInquiry: (
-    payload: Omit<Inquiry, 'id' | 'status' | 'createdAtIso'>
-  ) => Promise<void>;
+    payload: Omit<Inquiry, 'id' | 'status' | 'createdAtIso'> & {
+      website?: string;
+      formStartedAt?: number;
+    }
+  ) => Promise<{ id: string; createdAtIso: string }>;
   toggleInquiryStatus: (id: string, nextStatus: 'read' | 'unread') => Promise<void>;
   deleteInquiry: (id: string) => Promise<void>;
 }
@@ -193,9 +206,9 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({
   const [results, setResults] = useState<AcademicRecord[]>(
     initialCache.results || SAMPLE_RESULTS
   );
-  const [inquiries, setInquiries] = useState<Inquiry[]>(
-    initialCache.inquiries || []
-  );
+  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [inquiriesLoading, setInquiriesLoading] = useState(false);
+  const [inquiriesError, setInquiriesError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [settingsReady, setSettingsReady] = useState(false);
@@ -542,12 +555,46 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [fetchSettingsViaRestFallback, normalizeSettingsFromFirestore]);
 
-  // Protected inquiries listener — ONLY attaches when Firebase Admin is verified
-  useEffect(() => {
-    if (!authReady || !isFirebaseAdmin) return;
-    const unsubInquiries = onSnapshot(
-      query(collection(db, 'inquiries'), orderBy('createdAt', 'desc')),
-      (snap) => {
+  const fetchInquiriesViaApi = useCallback(async (): Promise<Inquiry[]> => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('Google Admin sign-in is required to load inquiries.');
+    }
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch('/api/inquiries', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      inquiries?: Inquiry[];
+      error?: string;
+    };
+    if (!res.ok || !Array.isArray(data.inquiries)) {
+      throw new Error(data.error || 'Failed to fetch inquiries from Cloud Firestore.');
+    }
+    return data.inquiries;
+  }, []);
+
+  const refreshInquiries = useCallback(async () => {
+    if (!isFirebaseAdmin) {
+      setInquiries([]);
+      setInquiriesLoading(false);
+      setInquiriesError(null);
+      return;
+    }
+    setInquiriesLoading(true);
+    setInquiriesError(null);
+    try {
+      const list = await fetchInquiriesViaApi();
+      setInquiries(list);
+    } catch (apiErr) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(200))
+        );
         const list: Inquiry[] = snap.docs.map((d) => {
           const data = d.data() as {
             type: 'admission' | 'contact';
@@ -578,11 +625,120 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({
           };
         });
         setInquiries(list);
+      } catch {
+        setInquiriesError(
+          apiErr instanceof Error
+            ? apiErr.message
+            : 'Unable to load inquiries from Cloud Firestore.'
+        );
+      }
+    } finally {
+      setInquiriesLoading(false);
+    }
+  }, [fetchInquiriesViaApi, isFirebaseAdmin]);
+
+  // Protected inquiries listener — ONLY attaches when Firebase Admin is verified
+  useEffect(() => {
+    if (!authReady) return;
+    if (!isFirebaseAdmin) {
+      setInquiries([]);
+      setInquiriesLoading(false);
+      setInquiriesError(null);
+      return;
+    }
+
+    let active = true;
+    let snapshotDelivered = false;
+    setInquiriesLoading(true);
+    setInquiriesError(null);
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (!active || snapshotDelivered) return;
+      void fetchInquiriesViaApi()
+        .then((list) => {
+          if (!active || snapshotDelivered) return;
+          setInquiries(list);
+          setInquiriesLoading(false);
+          setInquiriesError(null);
+        })
+        .catch(() => {
+          // Allow snapshot listener to continue connecting or surface error below
+        });
+    }, 2500);
+
+    const unsubInquiries = onSnapshot(
+      query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(200)),
+      (snap) => {
+        if (!active) return;
+        snapshotDelivered = true;
+        window.clearTimeout(fallbackTimer);
+        const list: Inquiry[] = snap.docs.map((d) => {
+          const data = d.data() as {
+            type: 'admission' | 'contact';
+            studentName: string;
+            fatherName?: string;
+            phone: string;
+            email?: string;
+            program?: string;
+            previousMarks?: string;
+            message?: string;
+            status: 'unread' | 'read';
+            createdAt?: Timestamp;
+          };
+          return {
+            id: d.id,
+            type: data.type,
+            studentName: data.studentName,
+            fatherName: data.fatherName || '',
+            phone: data.phone,
+            email: data.email || '',
+            program: data.program || '',
+            previousMarks: data.previousMarks || '',
+            message: data.message || '',
+            status: data.status,
+            createdAtIso: data.createdAt
+              ? data.createdAt.toDate().toISOString()
+              : new Date().toISOString(),
+          };
+        });
+        setInquiries(list);
+        setInquiriesLoading(false);
+        setInquiriesError(null);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'inquiries')
+      (err) => {
+        if (!active) return;
+        window.clearTimeout(fallbackTimer);
+        if (err.code === 'unavailable') {
+          void fetchInquiriesViaApi()
+            .then((list) => {
+              if (!active) return;
+              setInquiries(list);
+              setInquiriesLoading(false);
+              setInquiriesError(null);
+            })
+            .catch((apiErr) => {
+              if (!active) return;
+              setInquiriesLoading(false);
+              setInquiriesError(
+                apiErr instanceof Error
+                  ? apiErr.message
+                  : 'Unable to load inquiries right now. Click Refresh to try again.'
+              );
+            });
+          return;
+        }
+        setInquiriesLoading(false);
+        setInquiriesError('Permission denied while loading inquiries. Please sign in with the authorized Google admin account.');
+        handleFirestoreError(err, OperationType.LIST, 'inquiries');
+      }
     );
-    return () => unsubInquiries();
-  }, [authReady, isFirebaseAdmin]);
+
+    return () => {
+      active = false;
+      window.clearTimeout(fallbackTimer);
+      unsubInquiries();
+    };
+  }, [authReady, fetchInquiriesViaApi, isFirebaseAdmin]);
 
   const seedSampleDataToFirestore = useCallback(async () => {
     if (!isFirebaseAdmin) return;
@@ -1287,76 +1443,131 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Public Inquiry submission (writes straight to Firestore!)
   const submitInquiry = useCallback(
-    async (payload: Omit<Inquiry, 'id' | 'status' | 'createdAtIso'>) => {
-      const clean = {
+    async (
+      payload: Omit<Inquiry, 'id' | 'status' | 'createdAtIso'> & {
+        website?: string;
+        formStartedAt?: number;
+      }
+    ) => {
+      const requestBody = {
         type: payload.type,
-        studentName: clamp(payload.studentName, FIELD_LIMITS.inquiryName, 'Applicant'),
+        studentName: clamp(payload.studentName, FIELD_LIMITS.inquiryName),
         fatherName: clamp(payload.fatherName, FIELD_LIMITS.inquiryName),
-        phone: clamp(payload.phone, FIELD_LIMITS.phone, '00000'),
+        phone: clamp(payload.phone, FIELD_LIMITS.phone),
         email: clamp(payload.email, FIELD_LIMITS.email),
         program: clamp(payload.program, FIELD_LIMITS.programTitle),
         previousMarks: clamp(payload.previousMarks, 60),
         message: clamp(payload.message, FIELD_LIMITS.inquiryMessage),
-        status: 'unread' as const,
+        website: typeof payload.website === 'string' ? payload.website : '',
+        formStartedAt:
+          typeof payload.formStartedAt === 'number' ? payload.formStartedAt : undefined,
       };
-      const newDocRef = doc(collection(db, 'inquiries'));
+
+      let res: Response;
       try {
-        await setDoc(newDocRef, {
-          ...clean,
-          createdAt: serverTimestamp(),
+        res = await fetch('/api/inquiries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
         });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `inquiries/${newDocRef.id}`);
+      } catch {
+        throw new Error(
+          'Could not connect to the server. Please check your internet connection and try again, or send your details via WhatsApp.'
+        );
       }
 
-      if (!isFirebaseAdmin) {
-        const localEntry: Inquiry = {
-          id: newDocRef.id,
-          ...clean,
-          createdAtIso: new Date().toISOString(),
-        };
-        const next = [localEntry, ...inquiries];
-        setInquiries(next);
-        saveDemoCache({ inquiries: next });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: string;
+        createdAtIso?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.id) {
+        throw new Error(
+          data.error ||
+            'Could not submit your inquiry right now. Please try again or send your details via WhatsApp.'
+        );
       }
+
+      if (isFirebaseAdmin) {
+        void refreshInquiries();
+      }
+
+      return {
+        id: data.id,
+        createdAtIso: data.createdAtIso || new Date().toISOString(),
+      };
     },
-    [isFirebaseAdmin, inquiries]
+    [isFirebaseAdmin, refreshInquiries]
   );
 
   const toggleInquiryStatus = useCallback(
     async (id: string, nextStatus: 'read' | 'unread') => {
-      if (isFirebaseAdmin) {
+      if (!isFirebaseAdmin || !auth.currentUser) {
+        throw new Error(
+          `Google Admin sign-in (${BOOTSTRAP_ADMIN_EMAIL}) is required to update inquiries.`
+        );
+      }
+
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        const res = await fetch(`/api/inquiries/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(data.error || 'Could not update inquiry status.');
+        }
+        setInquiries((prev) =>
+          prev.map((inq) => (inq.id === id ? { ...inq, status: nextStatus } : inq))
+        );
+      } catch {
         try {
           await updateDoc(doc(db, 'inquiries', id), { status: nextStatus });
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `inquiries/${id}`);
         }
-      } else {
-        const next = inquiries.map((inq) =>
-          inq.id === id ? { ...inq, status: nextStatus } : inq
-        );
-        setInquiries(next);
-        saveDemoCache({ inquiries: next });
       }
     },
-    [isFirebaseAdmin, inquiries]
+    [isFirebaseAdmin]
   );
 
   const deleteInquiry = useCallback(
     async (id: string) => {
-      if (isFirebaseAdmin) {
+      if (!isFirebaseAdmin || !auth.currentUser) {
+        throw new Error(
+          `Google Admin sign-in (${BOOTSTRAP_ADMIN_EMAIL}) is required to delete inquiries.`
+        );
+      }
+
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        const res = await fetch(`/api/inquiries/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(data.error || 'Could not delete inquiry.');
+        }
+        setInquiries((prev) => prev.filter((inq) => inq.id !== id));
+      } catch {
         try {
           await deleteDoc(doc(db, 'inquiries', id));
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `inquiries/${id}`);
         }
-      } else {
-        const next = inquiries.filter((inq) => inq.id !== id);
-        setInquiries(next);
-        saveDemoCache({ inquiries: next });
       }
     },
-    [isFirebaseAdmin, inquiries]
+    [isFirebaseAdmin]
   );
 
   const isAdminAuthenticated = isFirebaseAdmin || Boolean(demoToken);
@@ -1406,6 +1617,9 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({
     deleteGalleryItem,
     upsertResult,
     deleteResult,
+    inquiriesLoading,
+    inquiriesError,
+    refreshInquiries,
     submitInquiry,
     toggleInquiryStatus,
     deleteInquiry,

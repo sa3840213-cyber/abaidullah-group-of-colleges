@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, MessageCircle, Send } from 'lucide-react';
 import { useCollege } from '../../context/CollegeContext';
 import { formatWhatsAppUrl } from '../../lib/urlSafety';
@@ -7,6 +7,8 @@ import { FIELD_LIMITS } from '../../types/college';
 interface AdmissionFormSectionProps {
   selectedProgram: string;
 }
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
   selectedProgram,
@@ -20,6 +22,8 @@ export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
   const [program, setProgram] = useState(programs[0]?.title || 'FSc Pre-Medical');
   const [previousMarks, setPreviousMarks] = useState('');
   const [message, setMessage] = useState('');
+  const [website, setWebsite] = useState('');
+  const formStartedAtRef = useRef<number>(Date.now());
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -55,8 +59,13 @@ export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
       setErrorMsg('Please enter the student full name (at least 2 characters).');
       return;
     }
-    if (phone.trim().length < 5) {
-      setErrorMsg('Please enter a valid contact phone number.');
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phone.trim().length < 5 || phoneDigits.length < 7) {
+      setErrorMsg('Please enter a valid contact phone number (at least 7 digits).');
+      return;
+    }
+    if (email.trim() && !SIMPLE_EMAIL_REGEX.test(email.trim())) {
+      setErrorMsg('Please enter a valid email address or leave the field blank.');
       return;
     }
 
@@ -71,6 +80,8 @@ export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
         program: program.trim(),
         previousMarks: previousMarks.trim(),
         message: message.trim(),
+        website,
+        formStartedAt: formStartedAtRef.current,
       });
       setSubmittedSuccess(true);
       setStudentName('');
@@ -79,6 +90,8 @@ export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
       setEmail('');
       setPreviousMarks('');
       setMessage('');
+      setWebsite('');
+      formStartedAtRef.current = Date.now();
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -155,6 +168,20 @@ export const AdmissionFormSection: React.FC<AdmissionFormSectionProps> = ({
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Spam honeypot field — hidden from visitors and screen readers */}
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="adm-website">Website</label>
+                <input
+                  id="adm-website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <label

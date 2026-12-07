@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -20,6 +20,8 @@ import {
 } from '../../lib/urlSafety';
 import { FIELD_LIMITS } from '../../types/college';
 
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export const ContactAndFooter: React.FC = () => {
   const { settings, submitInquiry } = useCollege();
 
@@ -27,6 +29,8 @@ export const ContactAndFooter: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [website, setWebsite] = useState('');
+  const formStartedAtRef = useRef<number>(Date.now());
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -43,11 +47,20 @@ export const ContactAndFooter: React.FC = () => {
     setSuccess(false);
 
     if (name.trim().length < 2) {
-      setErrorMsg('Please enter your name.');
+      setErrorMsg('Please enter your name (at least 2 characters).');
       return;
     }
-    if (phone.trim().length < 5) {
-      setErrorMsg('Please enter a valid phone number.');
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phone.trim().length < 5 || phoneDigits.length < 7) {
+      setErrorMsg('Please enter a valid phone number (at least 7 digits).');
+      return;
+    }
+    if (email.trim() && !SIMPLE_EMAIL_REGEX.test(email.trim())) {
+      setErrorMsg('Please enter a valid email address or leave the field blank.');
+      return;
+    }
+    if (message.trim().length < 2) {
+      setErrorMsg('Please enter a short message before sending.');
       return;
     }
 
@@ -62,12 +75,16 @@ export const ContactAndFooter: React.FC = () => {
         program: 'General Contact Inquiry',
         previousMarks: '',
         message: message.trim(),
+        website,
+        formStartedAt: formStartedAtRef.current,
       });
       setSuccess(true);
       setName('');
       setPhone('');
       setEmail('');
       setMessage('');
+      setWebsite('');
+      formStartedAtRef.current = Date.now();
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to send message right now.'
@@ -228,6 +245,20 @@ export const ContactAndFooter: React.FC = () => {
               )}
 
               <form onSubmit={handleContactSubmit} className="space-y-4">
+                {/* Spam honeypot field — hidden from visitors and screen readers */}
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="contact-website">Website</label>
+                  <input
+                    id="contact-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={website}
+                    onChange={(e) => setWebsite(e.target.value)}
+                  />
+                </div>
+
                 <div>
                   <label
                     htmlFor="contact-name"
