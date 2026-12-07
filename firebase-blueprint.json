@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "CollegeSettings": {
+      "title": "CollegeSettings",
+      "description": "General college configuration, contact details, editable placeholders, stats, about content, principal message, and admission steps.",
+      "type": "object",
+      "properties": {
+        "collegeName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "whatsappNumber": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "workingHours": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "mapEmbedUrl": { "type": "string", "maxLength": 1000 },
+        "mapLinkUrl": { "type": "string", "maxLength": 1000 },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "statsStudents": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "statsTeachers": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "statsPrograms": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "statsYears": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "aboutIntro": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "mission": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "vision": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "facilities": { "type": "array", "description": "Up to 10 campus facilities" },
+        "principalName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "principalTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "principalPhotoUrl": { "type": "string", "maxLength": 1000 },
+        "principalMessage": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "heroImageUrl": { "type": "string", "maxLength": 1000 },
+        "heroImagePublicId": { "type": "string", "maxLength": 300 },
+        "heroImageStoragePath": { "type": "string", "maxLength": 300 },
+        "admissionSteps": { "type": "array", "description": "Up to 10 admission steps" },
+        "requiredDocuments": { "type": "array", "description": "Up to 15 required documents" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "collegeName",
+        "tagline",
+        "phone",
+        "whatsappNumber",
+        "email",
+        "address",
+        "workingHours",
+        "statsStudents",
+        "statsTeachers",
+        "statsPrograms",
+        "statsYears",
+        "aboutIntro",
+        "mission",
+        "vision",
+        "principalName",
+        "principalTitle",
+        "principalMessage",
+        "updatedAt"
+      ]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "College notice or news announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 20 },
+        "category": { "type": "string", "enum": ["General", "Admissions", "Examinations", "Events"] },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "content": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "isPinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "date", "category", "summary", "content", "isPinned", "createdAt", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Academic course or degree program.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "duration": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "eligibility": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "code", "duration", "eligibility", "description", "order", "createdAt", "updatedAt"]
+    },
+    "FeeItem": {
+      "title": "FeeItem",
+      "description": "Fee structure entry for a program.",
+      "type": "object",
+      "properties": {
+        "programTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "admissionFee": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "tuitionFeePerMonth": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "annualCharges": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programTitle", "admissionFee", "tuitionFeePerMonth", "annualCharges", "order", "createdAt", "updatedAt"]
+    },
+    "FacultyMember": {
+      "title": "FacultyMember",
+      "description": "Faculty profile entry.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "qualification": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "photoPublicId": { "type": "string", "maxLength": 300 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "subject", "qualification", "department", "order", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Campus gallery photograph.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "imageUrl": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "imagePublicId": { "type": "string", "maxLength": 300 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "resolution": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "imageUrl", "createdAt", "updatedAt"]
+    },
+    "AcademicRecord": {
+      "title": "AcademicRecord",
+      "description": "Result or examination date sheet record.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "type": { "type": "string", "enum": ["Result", "Date Sheet"] },
+        "className": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "year": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "publishedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 20 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "details": { "type": "string", "maxLength": 4000 },
+        "fileUrl": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "className", "year", "publishedDate", "summary", "createdAt", "updatedAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Admission form submission or contact inquiry.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["admission", "contact"] },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "program": { "type": "string", "maxLength": 120 },
+        "previousMarks": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["unread", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "studentName", "phone", "status", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin user record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CollegeSettings" },
+      "description": "Publicly readable college settings document ('college'); writable only by verified admins."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Publicly readable college announcements; writable only by verified admins."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Publicly readable academic programs; writable only by verified admins."
+    },
+    "/fees/{feeId}": {
+      "schema": { "$ref": "#/entities/FeeItem" },
+      "description": "Publicly readable fee structure entries; writable only by verified admins."
+    },
+    "/faculty/{facultyId}": {
+      "schema": { "$ref": "#/entities/FacultyMember" },
+      "description": "Publicly readable faculty profiles; writable only by verified admins."
+    },
+    "/gallery/{imageId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Publicly readable campus gallery images; writable only by verified admins."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/AcademicRecord" },
+      "description": "Publicly readable results and date sheets; writable only by verified admins."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Admission and contact inquiries containing PII. Public visitors can create with strict validation; only verified admins can read, list, update status, or delete."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role directory. Readable by the owning user or admins."
+    }
+  }
+}

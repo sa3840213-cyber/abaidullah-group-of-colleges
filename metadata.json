@@ -1,0 +1,6 @@
+{
+  "name": "AbaidUllah Group of Colleges",
+  "description": "Official preview portal and live admin content management system for AbaidUllah Group of Colleges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
